@@ -14,6 +14,10 @@ export const ACCEPT_ATTRIBUTE = ".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,
 export const FIELD_LIMITS = { fullName: 120, email: 254, incidentDescription: 5000 };
 /** Hidden field: real people leave it empty, simple bots fill it in. */
 export const HONEYPOT_FIELD = "companyWebsite";
+/** Hidden field carrying the signed time the page was served (see lib/formToken.ts). */
+export const FORM_TOKEN_FIELD = "formToken";
+/** Web links. Spam enquiries exist to deliver one; real enquiries attach photos instead. */
+const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.[a-z]{2,}\/\S/i;
 
 /** One answer to a service-specific question, labelled for the emails and the preview. */
 export type EnquiryDetail = { label: string; value: string };
@@ -67,6 +71,9 @@ export function validateEnquiry(form: FormData): ValidationResult {
   const fields: EnquiryFields = { fullName, email, service, details: enquiryDetails(spec, form), incidentDescription: text(form, "incidentDescription") };
   if (fields.incidentDescription.length < 10) return { ok: false, error: "Please describe your enquiry." };
   if (fields.incidentDescription.length > FIELD_LIMITS.incidentDescription) return { ok: false, error: "Please shorten your description." };
+  if ([fullName, fields.incidentDescription, ...fields.details.map(detail => detail.value)].some(value => LINK.test(value))) {
+    return { ok: false, error: "Please remove web links from the form. You can attach photos or documents instead." };
+  }
   return { ok: true, fields };
 }
 /** Validates the uploaded files. Names are only used as email attachment labels, never as paths. */

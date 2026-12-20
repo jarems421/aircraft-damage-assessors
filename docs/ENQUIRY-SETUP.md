@@ -7,10 +7,15 @@ stays in preview mode and tells visitors to email the company directly. Nothing 
 
 1. The visitor fills in the form and may attach up to 5 photos or PDFs.
 2. Large photos are downscaled in the browser (longest edge 1600px, JPEG) so they fit the upload allowance.
-3. `POST /api/enquiry` validates every field again on the server, rejects spam (hidden honeypot field) and
-   limits repeated posts from one address.
+3. `POST /api/enquiry` validates every field again on the server and limits repeated posts from one
+   address. It rejects spam: a hidden honeypot field, any web link in the form, and a missing, forged or
+   too-recent form token (a signed time stamp the contact page adds; enquiries sent within 3 seconds of
+   loading the page are bots). The token is signed with `RESEND_API_KEY`, so rotating the key only asks
+   visitors with the page already open to reload it.
 4. The enquiry is emailed to the company with the photos attached, with `reply-to` set to the visitor.
-5. The visitor receives an automatic confirmation email.
+5. The visitor receives an automatic confirmation email. It deliberately repeats nothing they typed: spam
+   bots (December 2026) were entering victims' addresses with a scam message in the name and description,
+   so the site delivered their spam from the company domain and used up the Resend daily quota.
 6. Without JavaScript the same form posts normally and returns to `/contact?sent=1`.
 
 ## Configuration
@@ -88,6 +93,6 @@ is fine as the *recipient* (`ENQUIRY_TO`).
 ## Testing
 
 `npm run build` then `npm run test:enquiry`. The test starts its own server against a local stand-in for
-Resend, so **no real email is sent**. It covers validation, the honeypot, file type and size limits,
+Resend, so **no real email is sent**. It covers validation, the honeypot, the form token, link rejection, file type and size limits,
 attachment integrity, both emails, the no-JavaScript path, rate limiting, and a browser submission
 including photo downscaling.

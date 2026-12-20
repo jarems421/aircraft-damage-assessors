@@ -4,10 +4,10 @@ import { AssessmentRequestForm } from "@/components/contact/AssessmentRequestFor
 import { ENQUIRY_FORMS, enquiryForm } from "@/data/enquiryForms";
 import { SERVICES_DATA } from "@/data/servicesData";
 
-type Props = { initialService: string; initialAreas: string[]; sendingEnabled: boolean; contactDetails: ReactNode; status: ReactNode };
+type Props = { initialService: string; initialAreas: string[]; sendingEnabled: boolean; formToken: string; contactDetails: ReactNode; status: ReactNode };
 
 /** The contact layout: the heading, preparation list and form all follow the service being enquired about. */
-export function ContactEnquiry({ initialService, initialAreas, sendingEnabled, contactDetails, status }: Props) {
+export function ContactEnquiry({ initialService, initialAreas, sendingEnabled, formToken, contactDetails, status }: Props) {
   const [service, setService] = useState(initialService);
   const form = enquiryForm(service) ?? ENQUIRY_FORMS[0];
   const heading = SERVICES_DATA.find(item => item.id === form.service)?.enquiryHeading;
@@ -26,7 +26,7 @@ export function ContactEnquiry({ initialService, initialAreas, sendingEnabled, c
     </aside>
     <div className="enquiry-column">
       {status}
-      <AssessmentRequestForm form={form} onServiceChange={changeService} initialAreas={initialAreas} sendingEnabled={sendingEnabled} />
+      <AssessmentRequestForm form={form} onServiceChange={changeService} initialAreas={initialAreas} sendingEnabled={sendingEnabled} formToken={formToken} />
     </div>
   </section>;
 }

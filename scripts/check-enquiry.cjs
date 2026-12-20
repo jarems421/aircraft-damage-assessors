@@ -75,9 +75,18 @@ function makePng(width, height) {
     chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
   ]);
 }
+// The signed time token the contact page puts in the form. Both test servers sign with the same
+// (cleaned) key, so one token fetched from the first server is accepted by both.
+let formToken = '';
+async function fetchFormToken(site) {
+  const html = await (await fetch(`${site}/contact`)).text();
+  const token = html.match(/name="formToken" value="([^"]+)"/)?.[1];
+  assert.ok(token, 'Contact page carries a form token');
+  return token;
+}
 function enquiryBody(overrides = {}, files = []) {
   const form = new FormData();
-  const fields = { fullName: 'Test Enquirer', email: 'enquirer@example.com', serviceRequired: 'damage-assessment', aircraftType: 'Cessna 172', aircraftRegistration: '5Y-TST', aircraftLocation: 'Naivasha', incidentType: 'landing-incident', incidentDescription: 'Damage to the wing after a heavy landing; please advise on assessment.', ...overrides };
+  const fields = { formToken, fullName: 'Test Enquirer', email: 'enquirer@example.com', serviceRequired: 'damage-assessment', aircraftType: 'Cessna 172', aircraftRegistration: '5Y-TST', aircraftLocation: 'Naivasha', incidentType: 'landing-incident', incidentDescription: 'Damage to the wing after a heavy landing; please advise on assessment.', ...overrides };
   for (const [key, value] of Object.entries(fields)) if (value !== null) form.append(key, value);
   form.append('damageArea', 'wing');
   form.append('damageArea', 'gear');
@@ -119,7 +128,24 @@ const post = (form, { ip = 'test', accept = 'application/json' } = {}) =>
   try {
     await waitForSite(SITE);
 
-    let response = await post(enquiryBody({ incidentDescription: 'short' }), { ip: 'a' });
+    formToken = await fetchFormToken(SITE);
+    let response = await post(enquiryBody(), { ip: 'early' });
+    assert.equal(response.status, 403, 'Enquiry sent within seconds of loading the page rejected');
+    response = await post(enquiryBody({ formToken: null }), { ip: 'early2' });
+    assert.equal(response.status, 403, 'Enquiry without a form token rejected');
+    response = await post(enquiryBody({ formToken: `${Date.now() - 60_000}.forged` }), { ip: 'early3' });
+    assert.equal(response.status, 403, 'Forged form token rejected');
+    await new Promise(resolve => setTimeout(resolve, 3200));
+    response = await post(enquiryBody({ fullName: 'Вам перевод 175606 руб. забрать тут https://spam.example/abc' }), { ip: 'link1' });
+    assert.equal(response.status, 400, 'Link in the name rejected');
+    response = await post(enquiryBody({ incidentDescription: 'Вам перевод 139379 руб. забрать тут spam.example/bmjsqzpv' }), { ip: 'link2' });
+    assert.equal(response.status, 400, 'Link without a scheme in the description rejected');
+    response = await post(enquiryBody({ aircraftType: 'see www.spam.example' }), { ip: 'link3' });
+    assert.equal(response.status, 400, 'Link in a service question rejected');
+    assert.equal(sent.length, 0, 'Spam sends no email');
+    console.log('PASS form token timing and signature, link rejection');
+
+    response = await post(enquiryBody({ incidentDescription: 'short' }), { ip: 'a' });
     assert.equal(response.status, 400, 'Short description rejected');
     response = await post(enquiryBody({ email: 'not-an-email' }), { ip: 'b' });
     assert.equal(response.status, 400, 'Invalid email rejected');
@@ -161,6 +187,7 @@ const post = (form, { ip = 'test', accept = 'application/json' } = {}) =>
     assert.equal(confirmation.attachments, undefined, 'Confirmation carries no attachments');
     assert.match(confirmation.text, /received your enquiry/);
     assert.match(confirmation.text, /\+254 184 098 768/, 'Confirmation carries the company telephone');
+    assert.doesNotMatch(confirmation.text, /Test Enquirer|heavy landing|Cessna|5Y-TST/, 'Confirmation repeats nothing the visitor typed');
     console.log('PASS enquiry email with attachment, and visitor confirmation');
 
     sent.length = 0;
@@ -184,6 +211,7 @@ const post = (form, { ip = 'test', accept = 'application/json' } = {}) =>
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     await page.setViewport({ width: 1440, height: 1000 });
     await page.goto(`${SITE}/contact?service=aircraft-recovery&area=tail`, { waitUntil: 'networkidle0' });
+    const loaded = Date.now();
     assert.equal(await page.$eval('#serviceRequired', el => el.value), 'aircraft-recovery');
     assert.equal(await page.$eval('#damageArea-tail', el => el.checked), true);
     assert.ok(await page.$('#canMoveOnWheels'), 'Recovery form asks recovery questions');
@@ -196,6 +224,8 @@ const post = (form, { ip = 'test', accept = 'application/json' } = {}) =>
     require('node:fs').writeFileSync('screenshots/large-photo.png', large);
     await (await page.$('#photos')).uploadFile('screenshots/large-photo.png');
     await page.waitForSelector('.file-list li');
+    // A person takes longer than the form token's minimum age; the scripted typing may not.
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, 3200 - (Date.now() - loaded))));
     await page.locator('button[type="submit"]').click();
     await page.waitForSelector('.form-sent', { timeout: 20000 });
     await page.screenshot({ path: 'screenshots/enquiry-sent.png', fullPage: true });

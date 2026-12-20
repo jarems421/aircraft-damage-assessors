@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { COMPANY_CONFIG } from "@/data/companyConfig";
-import { safeFileName, serviceTitle, validateEnquiry, validateFiles, type EnquiryFields } from "@/lib/enquiry";
+import { FORM_TOKEN_FIELD, safeFileName, serviceTitle, validateEnquiry, validateFiles, type EnquiryFields } from "@/lib/enquiry";
+import { isFormTokenValid } from "@/lib/formToken";
 import { enquiryRecipient, isMailConfigured, sendEnquiryMail, sendMail } from "@/lib/mail";
 
 export const runtime = "nodejs";
@@ -34,17 +35,17 @@ function companyEmail(fields: EnquiryFields, files: string[]) {
   ];
   return lines.join("\n");
 }
+/**
+ * The confirmation goes to whatever address was typed into the form, so it repeats nothing the visitor
+ * entered. Spammers otherwise put a victim's address in the email field and their message in the name
+ * and description, and the site delivers it for them from the company domain.
+ */
 function confirmationEmail(fields: EnquiryFields) {
   const contact = [COMPANY_CONFIG.email, COMPANY_CONFIG.telephoneDisplay].filter(Boolean).join(" · ");
   return [
-    `Dear ${fields.fullName},`,
+    "Hello,",
     "",
     `Thank you for contacting ${COMPANY_CONFIG.name}. We have received your enquiry about ${serviceTitle(fields.service).toLowerCase()} and will be in touch.`,
-    "",
-    "Your enquiry:",
-    fields.incidentDescription,
-    "",
-    ...fields.details.filter(detail => detail.value).map(detail => `${detail.label}: ${detail.value}`),
     "",
     "This confirmation was sent automatically. You can reply to it if you need to add anything.",
     "",
@@ -66,6 +67,8 @@ export async function POST(request: Request) {
   let form: FormData;
   try { form = await request.formData(); } catch { return reply(413, "Your attachments were too large to upload."); }
 
+  const token = form.get(FORM_TOKEN_FIELD);
+  if (typeof token !== "string" || !isFormTokenValid(token)) return reply(403, "Your enquiry could not be accepted. Please reload the page and try again, or email us directly.");
   const validated = validateEnquiry(form);
   if (!validated.ok) return reply(400, validated.error);
   const checked = validateFiles(form.getAll("photos").filter((value): value is File => value instanceof File));

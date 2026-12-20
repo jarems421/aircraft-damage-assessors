@@ -2,10 +2,10 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { EnquiryField, EnquiryForm } from "@/data/enquiryForms";
 import { SERVICES_DATA } from "@/data/servicesData";
-import { ACCEPT_ATTRIBUTE, FIELD_LIMITS, HONEYPOT_FIELD, MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, enquiryDetails, formatBytes } from "@/lib/enquiry";
+import { ACCEPT_ATTRIBUTE, FIELD_LIMITS, FORM_TOKEN_FIELD, HONEYPOT_FIELD, MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, enquiryDetails, formatBytes } from "@/lib/enquiry";
 
 const subscribe = () => () => {};
-type Props = { form: EnquiryForm; onServiceChange: (service: string) => void; initialAreas?: string[]; sendingEnabled?: boolean };
+type Props = { form: EnquiryForm; onServiceChange: (service: string) => void; initialAreas?: string[]; sendingEnabled?: boolean; formToken?: string };
 
 /** One service-specific question. Shared questions (aircraft type, location) keep their name across services, so answers carry over when the service changes. */
 function Field({ field, initialAreas }: { field: EnquiryField; initialAreas: string[] }) {
@@ -36,7 +36,7 @@ async function prepareFile(file: File) {
   }
 }
 
-export function AssessmentRequestForm({ form: spec, onServiceChange, initialAreas = [], sendingEnabled = false }: Props) {
+export function AssessmentRequestForm({ form: spec, onServiceChange, initialAreas = [], sendingEnabled = false, formToken = "" }: Props) {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const [review, setReview] = useState<{ label: string; value: string }[] | null>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -132,6 +132,7 @@ export function AssessmentRequestForm({ form: spec, onServiceChange, initialArea
       </div>}
     </div>
     <p className="visually-hidden" aria-hidden="true"><label htmlFor={HONEYPOT_FIELD}>Leave this field empty</label><input id={HONEYPOT_FIELD} name={HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" /></p>
+    {formToken && <input type="hidden" name={FORM_TOKEN_FIELD} defaultValue={formToken} />}
     <div className="form-actions">
       <p>* Required{sendingEnabled ? "" : " to preview your enquiry"}</p>
       <button className="button button-dark" type="submit" disabled={(!sendingEnabled && !hydrated) || status === "sending"}>

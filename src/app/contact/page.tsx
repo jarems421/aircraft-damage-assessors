@@ -3,11 +3,13 @@ import { PageIntro, pageMetadata } from "@/components/ui/Editorial";
 import { ASSESSMENT_ZONES } from "@/data/assessmentZones";
 import { COMPANY_CONFIG, COMPANY_EMAILS } from "@/data/companyConfig";
 import { SERVICES_DATA } from "@/data/servicesData";
+import { issueFormToken } from "@/lib/formToken";
 import { isMailConfigured } from "@/lib/mail";
 export const metadata = pageMetadata("Contact", "Prepare an enquiry about aircraft damage assessment or another aviation technical service from Aircraft Damage Assessors Ltd.");
 // Messages for visitors without JavaScript, who arrive back here after the form posts.
 const ERRORS: Record<string, string> = {
-  "400": "Some details were missing or too long. Please check the form and try again.",
+  "400": "Some details were missing, too long or contained web links. Please check the form and try again.",
+  "403": "Your enquiry could not be accepted. Please reload the page and try again, or email us directly.",
   "413": "Your attachments were too large to upload. Please send fewer or smaller photos.",
   "429": "Too many enquiries from this connection. Please try again shortly.",
   "502": "We could not send your enquiry. Please email us directly.",
@@ -27,6 +29,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
       initialService={initialService}
       initialAreas={initialAreas}
       sendingEnabled={sendingEnabled}
+      formToken={sendingEnabled ? issueFormToken() : ""}
       contactDetails={<div className="contact-details">
         <dl className="contact-emails">{COMPANY_EMAILS.map(({ label, address }) => <div key={address}><dt>{label}</dt><dd><a href={`mailto:${address}`}>{address}</a></dd></div>)}</dl>
         {COMPANY_CONFIG.telephone && <a href={`tel:${COMPANY_CONFIG.telephone}`}>{COMPANY_CONFIG.telephoneDisplay ?? COMPANY_CONFIG.telephone}</a>}
